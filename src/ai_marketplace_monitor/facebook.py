@@ -844,8 +844,15 @@ class FacebookItemPage(WebPage):
         title = self.get_title()
         price = self.get_price()
         description = self.get_description()
-        # strip disclosure button text left over after expanding "See more"
-        for label in (self.translator("See more"), self.translator("See less")):
+        # strip disclosure/translation button text left over after expanding the
+        # description (e.g. "See more" / "See less", and "See translation" /
+        # "See original" which Facebook appends to non-English descriptions).
+        for label in (
+            self.translator("See more"),
+            self.translator("See less"),
+            self.translator("See translation"),
+            self.translator("See original"),
+        ):
             description = description.replace(label, "").strip()
 
         if not title or not price or not description:
@@ -1011,9 +1018,20 @@ class FacebookRentalItemPage(FacebookRegularItemPage):
             description_header = self.page.query_selector(
                 f'h2:has(span:text("{self.translator("Description")}"))'
             )
+            label = self.translator("Description")
+            # Facebook nests the "Description" header several levels deep and the
+            # body text now lives in a *sibling* container, not inside the header
+            # block. Walk up to the first ancestor whose first child is the header
+            # (its text starts with "Description", possibly with trailing
+            # whitespace such as a non-breaking space) and whose second child holds
+            # non-empty body text. Matching on equality alone stopped too early at
+            # an inner wrapper whose sibling was just a spacer, yielding an empty
+            # description. See get_description for the regular layout too.
             return self._parent_with_cond(
                 description_header,
-                lambda x: len(x) > 1 and x[0].text_content() == self.translator("Description"),
+                lambda x: len(x) >= 2
+                and (x[0].text_content() or "").strip().startswith(label)
+                and bool((x[1].text_content() or "").strip()),
                 1,
             )
         except KeyboardInterrupt:
